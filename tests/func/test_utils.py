@@ -1,58 +1,58 @@
-"""Integration tests for utils module (AWS-dependent tests)."""
+"""Tests for generate_signed_url. Presigning is computed locally, so these need no AWS access."""
 
+from urllib.parse import parse_qs, urlparse
+
+import boto3
 import pytest
+from botocore.config import Config
+from quilt_mcp.utils import common
 from quilt_mcp.utils.common import generate_signed_url
 
+BUCKET = "example-bucket"
 
-class TestUtilsAWSIntegration:
-    """Test utility functions that require AWS connectivity."""
 
-    def test_generate_signed_url_success(self, test_bucket):
-        """Test URL generation with real AWS connection."""
-        # Skip if AWS credentials not available
-        try:
-            import boto3
+@pytest.fixture
+def offline_s3_client(monkeypatch):
+    """An S3 client with fixed dummy credentials, so no credential lookup or network call happens."""
+    client = boto3.client(
+        "s3",
+        region_name="us-east-1",
+        aws_access_key_id="testing",
+        aws_secret_access_key="testing",
+        # SigV4 carries the lifetime as X-Amz-Expires; SigV2 would encode an absolute timestamp
+        config=Config(signature_version="s3v4"),
+    )
+    monkeypatch.setattr(common, "get_s3_client", lambda: client)
+    return client
 
-            s3 = boto3.client("s3")
-            s3.list_buckets()  # Test basic connectivity
-        except Exception:
-            pytest.fail("AWS credentials not available")
 
-        # Extract bucket name from test_bucket
-        bucket_name = test_bucket.replace("s3://", "") if test_bucket.startswith("s3://") else test_bucket
-        test_s3_uri = f"s3://{bucket_name}/README.md"
+def _expires_in(url: str) -> int:
+    return int(parse_qs(urlparse(url).query)["X-Amz-Expires"][0])
 
-        result = generate_signed_url(test_s3_uri, 1800)
 
-        # Should return a valid presigned URL or None if bucket doesn't exist
-        if result is not None:
-            assert isinstance(result, str)
-            assert result.startswith("https://")
-            assert bucket_name in result
-            assert "README.md" in result
+class TestGenerateSignedUrl:
+    def test_generate_signed_url_success(self, offline_s3_client):
+        result = generate_signed_url(f"s3://{BUCKET}/README.md", 1800)
 
-    def test_generate_signed_url_expiration_limits(self, test_bucket):
-        """Test expiration time limits with real AWS (integration test)."""
-        # Removed test_bucket import - using test_bucket fixture
+        assert isinstance(result, str)
+        assert result.startswith("https://")
+        assert BUCKET in result
+        assert "README.md" in result
+        assert _expires_in(result) == 1800
 
-        # Extract bucket name from test_bucket
-        bucket_name = test_bucket.replace("s3://", "") if test_bucket.startswith("s3://") else test_bucket
-        test_s3_uri = f"s3://{bucket_name}/test-key.txt"
+    def test_generate_signed_url_expiration_limits(self, offline_s3_client):
+        test_s3_uri = f"s3://{BUCKET}/test-key.txt"
 
-        # Test minimum expiration (0 should become 1)
-        result1 = generate_signed_url(test_s3_uri, 0)
-        assert result1.startswith("https://")
+        # Below the minimum becomes 1 second
+        assert _expires_in(generate_signed_url(test_s3_uri, 0)) == 1
 
-        # Test maximum expiration (more than 7 days should become 7 days)
-        result2 = generate_signed_url(test_s3_uri, 700000)  # > 7 days
-        assert result2.startswith("https://")
+        # Above the maximum becomes 7 days
+        assert _expires_in(generate_signed_url(test_s3_uri, 700000)) == 604800
 
-    def test_generate_signed_url_exception(self):
-        """Test handling of exceptions with real AWS (integration test)."""
-        # Try to generate URL for a bucket that doesn't exist
-        result = generate_signed_url("s3://definitely-nonexistent-bucket-12345/key")
+    def test_generate_signed_url_exception(self, monkeypatch):
+        def failing_client():
+            raise RuntimeError("no credentials")
 
-        # AWS will generate a presigned URL even for non-existent buckets
-        # The URL generation doesn't validate bucket existence
-        # So we expect either a valid URL or None (depending on credentials/permissions)
-        assert result is None or (isinstance(result, str) and result.startswith("https://"))
+        monkeypatch.setattr(common, "get_s3_client", failing_client)
+
+        assert generate_signed_url(f"s3://{BUCKET}/key") is None
