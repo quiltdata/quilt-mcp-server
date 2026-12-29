@@ -2,13 +2,14 @@
 name: Pull Request Validation
 
 # Workflow Behavior:
-# - PRs: Fast CI tests (test-ci) on Python 3.11 only (15min timeout)
-# - Dev tags (v*-dev-*): Comprehensive tests (coverage) on Python 3.11, 3.12, 3.13 (30min timeout)
+# - PRs: Python 3.11 only (15min timeout)
+# - Dev tags (v*-dev-*): Python 3.11, 3.12, 3.13 (30min timeout)
 #
-# To trigger comprehensive tests on-demand:
+# Both run the unit and functional tests (test-ci). The e2e tests need AWS credentials, which the
+# test job does not get: run them locally with `make test-e2e`.
+#
+# To test on all Python versions before merging:
 #   make release-dev    # Creates and pushes v{version}-dev-{timestamp} tag
-#
-# This allows thorough testing before merging without slowing down regular PR development.
 
 on:
   pull_request:
@@ -18,11 +19,9 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    # Increase timeout for comprehensive tests on dev tags
     timeout-minutes: ${{ startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-dev-') && 30 || 15 }}
     strategy:
       matrix:
-        # Run comprehensive tests on multiple Python versions for dev tags
         python-version: ${{ startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-dev-') && fromJSON('["3.13", "3.12", "3.11"]') || fromJSON('["3.11"]') }}
 
     steps:
@@ -41,14 +40,10 @@ jobs:
     - name: Run tests
       uses: ./.github/actions/run-tests
       with:
-        # Use comprehensive tests (coverage) for dev tags, fast tests (test-ci) for PRs
-        test-target: ${{ startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-dev-') && 'coverage' || 'test-ci' }}
-        artifact-name: ${{ startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-dev-') && 'test-results-dev-comprehensive' || 'test-results-pr' }}
+        test-target: test-ci
+        artifact-name: ${{ startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-dev-') && 'test-results-dev' || 'test-results-pr' }}
         python-version: ${{ matrix.python-version }}
       env:
-        # AWS credentials for tests that need them
-        AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-        AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION || 'us-east-1' }}
 
         # Quilt configuration

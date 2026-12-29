@@ -421,7 +421,7 @@ Relates to #456
 
 ### Review Process
 
-1. **Automated Checks**: CI runs tests and coverage analysis
+1. **Automated Checks**: CI runs linting and the unit and functional tests
 2. **Code Review**: Maintainers review code quality and design
 3. **Testing**: Reviewers may test changes locally
 4. **Documentation Review**: Ensure docs are accurate and complete
