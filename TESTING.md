@@ -44,4 +44,4 @@ Some tests depend on external capabilities and will skip automatically when unav
 - Functional tests (`tests/func/`) use mocked backends and placeholder bucket fixtures.
 - End-to-end tests (`tests/e2e/`) require real services and environment configuration
   (e.g., `PLATFORM_TEST_ENABLED`, `QUILT_CATALOG_URL`, `QUILT_REGISTRY_URL`, `QUILT_TEST_BUCKET`).
-  CI does not run them, nor the coverage thresholds that need their results: run `make coverage` locally.
+  CI runs neither them nor the coverage thresholds, which need their results: run `make coverage` locally.

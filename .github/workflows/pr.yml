@@ -5,8 +5,8 @@ name: Pull Request Validation
 # - PRs: Python 3.11 only (15min timeout)
 # - Dev tags (v*-dev-*): Python 3.11, 3.12, 3.13 (30min timeout)
 #
-# Both run the unit and functional tests (test-ci). The e2e tests need AWS credentials, which CI
-# does not have: run them locally with `make test-e2e`.
+# Both run the unit and functional tests (test-ci). The e2e tests need AWS credentials, which the
+# test job does not get: run them locally with `make test-e2e`.
 #
 # To test on all Python versions before merging:
 #   make release-dev    # Creates and pushes v{version}-dev-{timestamp} tag
@@ -19,11 +19,9 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    # Increase timeout for dev tags
     timeout-minutes: ${{ startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-dev-') && 30 || 15 }}
     strategy:
       matrix:
-        # Test on multiple Python versions for dev tags
         python-version: ${{ startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-dev-') && fromJSON('["3.13", "3.12", "3.11"]') || fromJSON('["3.11"]') }}
 
     steps:
@@ -43,7 +41,7 @@ jobs:
       uses: ./.github/actions/run-tests
       with:
         test-target: test-ci
-        artifact-name: ${{ startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-dev-') && 'test-results-dev-comprehensive' || 'test-results-pr' }}
+        artifact-name: ${{ startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-dev-') && 'test-results-dev' || 'test-results-pr' }}
         python-version: ${{ matrix.python-version }}
       env:
         AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION || 'us-east-1' }}
